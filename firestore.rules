@@ -1,0 +1,951 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Primitives
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isActiveUser() {
+      return isEmailVerified()
+        && exists(userDocPath(request.auth.uid))
+        && get(userDocPath(request.auth.uid)).data.isActive == true;
+    }
+
+    function isBootstrapSuperAdminEmail() {
+      return isEmailVerified()
+        && request.auth.token.email == 'rssathwik5@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isActiveUser()
+        && get(userDocPath(request.auth.uid)).data.systemRole == 'super_admin';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function membershipDocPath(uid, divisionId) {
+      return /databases/$(database)/documents/memberships/$(uid + '_' + divisionId);
+    }
+
+    function projectDocPath(projectId) {
+      return /databases/$(database)/documents/projects/$(projectId);
+    }
+
+    function isDivisionMember(divisionId) {
+      return isActiveUser()
+        && exists(membershipDocPath(request.auth.uid, divisionId))
+        && get(membershipDocPath(request.auth.uid, divisionId)).data.isActive == true;
+    }
+
+    function isDivisionAdminDirect(divisionId) {
+      return isActiveUser()
+        && exists(membershipDocPath(request.auth.uid, divisionId))
+        && get(membershipDocPath(request.auth.uid, divisionId)).data.isActive == true
+        && get(membershipDocPath(request.auth.uid, divisionId)).data.role == 'division_admin';
+    }
+
+    function isProjectManagerDirect(divisionId) {
+      return isActiveUser()
+        && exists(membershipDocPath(request.auth.uid, divisionId))
+        && get(membershipDocPath(request.auth.uid, divisionId)).data.isActive == true
+        && get(membershipDocPath(request.auth.uid, divisionId)).data.role == 'project_manager';
+    }
+
+    function isDivisionMemberForUser(userId, divisionId) {
+      return exists(userDocPath(userId))
+        && get(userDocPath(userId)).data.isActive == true
+        && exists(membershipDocPath(userId, divisionId))
+        && get(membershipDocPath(userId, divisionId)).data.isActive == true;
+    }
+
+    function canManageProjectsForUser(userId, divisionId) {
+      // A division admin may designate any active member as a project/team manager.
+      return isDivisionMemberForUser(userId, divisionId);
+    }
+
+    function isProjectManagerOf(projectId, divisionId) {
+      return isDivisionMember(divisionId)
+        && exists(projectDocPath(projectId))
+        && get(projectDocPath(projectId)).data.divisionId == divisionId
+        && get(projectDocPath(projectId)).data.managerId == request.auth.uid;
+    }
+
+    function isStringListBounded(val, maxLen) {
+      return val is list
+        && val.size() <= maxLen
+        && (val.size() == 0 || val[0] is string);
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalTimestamp(data, key) {
+      return !(key in data) || data[key] == null || data[key] is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // ------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'systemRole', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'jobTitle', 'photoURL', 'codeName', 'gender', 'bloodGroup', 'systemRole', 'isActive', 'inviteId', 'sessionRevokedAt', 'createdAt', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isOptionalString(data, 'jobTitle', 120)
+        && isOptionalString(data, 'photoURL', 2048)
+        && isOptionalString(data, 'codeName', 40)
+        && (!('codeName' in data) || data.codeName == null || data.codeName.matches('^PT-[A-Z]+-[A-F0-9]{6}$'))
+        && (!('gender' in data) || data.gender == null || data.gender in ['female', 'male', 'non_binary', 'other', 'prefer_not_to_say'])
+        && (!('bloodGroup' in data) || data.bloodGroup == null || data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'])
+        && data.systemRole in ['super_admin', 'member']
+        && data.isActive is bool
+        && isOptionalString(data, 'inviteId', 128)
+        && isOptionalTimestamp(data, 'sessionRevokedAt')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoleDefinition(data) {
+      return data.keys().hasAll(['key', 'label', 'scope', 'summary', 'rank'])
+        && data.keys().hasOnly(['key', 'label', 'scope', 'summary', 'rank'])
+        && data.key in ['super_admin', 'division_admin', 'project_manager', 'employee']
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.scope is string && data.scope.size() >= 1 && data.scope.size() <= 120
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.rank is int && data.rank >= 1 && data.rank <= 10;
+    }
+
+    function isValidMembership(data) {
+      return data.keys().hasAll(['userId', 'divisionId', 'ancestorIds', 'role', 'isActive', 'assignedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'divisionId', 'ancestorIds', 'displayName', 'email', 'role', 'isActive', 'assignedBy', 'createdAt', 'updatedAt'])
+        && data.userId is string && isValidId(data.userId)
+        && data.divisionId is string && isValidId(data.divisionId)
+        && isStringListBounded(data.ancestorIds, 10)
+        && data.role in ['division_admin', 'project_manager', 'employee']
+        && isOptionalString(data, 'displayName', 120)
+        && (!('email' in data) || isValidEmail(data.email))
+        && data.isActive is bool
+        && data.assignedBy is string && isValidId(data.assignedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvitation(data) {
+      return data.keys().hasAll(['email', 'displayName', 'systemRole', 'divisionRole', 'divisionIds', 'tokenHash', 'status', 'invitedBy', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'systemRole', 'divisionRole', 'divisionIds', 'tokenHash', 'status', 'invitedBy', 'acceptedBy', 'acceptedAt', 'expiresAt', 'createdAt', 'updatedAt'])
+        && isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.systemRole == 'member'
+        && data.divisionRole in ['none', 'division_admin', 'employee']
+        && isStringListBounded(data.divisionIds, 10)
+        && data.tokenHash is string && data.tokenHash.size() == 64 && data.tokenHash.matches('^[a-f0-9]{64}$')
+        && data.status in ['pending', 'accepted', 'revoked']
+        && data.invitedBy is string && isValidId(data.invitedBy)
+        && isOptionalString(data, 'acceptedBy', 128)
+        && isOptionalTimestamp(data, 'acceptedAt')
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDivision(data) {
+      return data.keys().hasAll(['name', 'slug', 'slugPath', 'shortDescription', 'description', 'focusAreas', 'parentDivisionId', 'ancestorIds', 'isActive', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'slugPath', 'shortDescription', 'description', 'focusAreas', 'parentDivisionId', 'ancestorIds', 'logoUrl', 'bannerUrl', 'accentColour', 'isActive', 'isPublished', 'archivedAt', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$')
+        && data.slugPath is string && data.slugPath.size() >= 1 && data.slugPath.size() <= 512
+        && data.shortDescription is string && data.shortDescription.size() <= 280
+        && data.description is string && data.description.size() <= 4000
+        && isStringListBounded(data.focusAreas, 12)
+        && (data.parentDivisionId == null || (data.parentDivisionId is string && isValidId(data.parentDivisionId)))
+        && isStringListBounded(data.ancestorIds, 10)
+        && isOptionalString(data, 'logoUrl', 500)
+        && isOptionalString(data, 'bannerUrl', 500)
+        && (!('accentColour' in data) || data.accentColour == null || (data.accentColour is string && data.accentColour.matches('^#[0-9a-fA-F]{6}$')))
+        && data.isActive is bool
+        && data.isPublished is bool
+        && isOptionalTimestamp(data, 'archivedAt')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSlugReservation(data) {
+      return data.keys().hasAll(['divisionId', 'parentDivisionId', 'slug', 'slugPath', 'createdAt'])
+        && data.keys().hasOnly(['divisionId', 'parentDivisionId', 'slug', 'slugPath', 'createdAt'])
+        && data.divisionId is string && isValidId(data.divisionId)
+        && (data.parentDivisionId == null || (data.parentDivisionId is string && isValidId(data.parentDivisionId)))
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$')
+        && data.slugPath is string && data.slugPath.size() >= 1 && data.slugPath.size() <= 512
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['title', 'description', 'divisionId', 'ancestorIds', 'managerId', 'teamIds', 'priority', 'visibility', 'progress', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'divisionId', 'ancestorIds', 'managerId', 'teamIds', 'startDate', 'endDate', 'priority', 'visibility', 'progress', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 4000
+        && data.divisionId is string && isValidId(data.divisionId)
+        && isStringListBounded(data.ancestorIds, 10)
+        && data.managerId is string && isValidId(data.managerId)
+        && isStringListBounded(data.teamIds, 50)
+        && isOptionalString(data, 'startDate', 32)
+        && isOptionalString(data, 'endDate', 32)
+        && data.priority in ['low', 'medium', 'high', 'critical']
+        && data.visibility in ['org', 'division', 'restricted']
+        && data.progress is int && data.progress >= 0 && data.progress <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['projectId', 'divisionId', 'ancestorIds', 'title', 'description', 'assigneeIds', 'priority', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'divisionId', 'ancestorIds', 'title', 'description', 'assigneeIds', 'deadline', 'priority', 'status', 'deliverables', 'createdAt', 'updatedAt'])
+        && data.projectId is string && isValidId(data.projectId)
+        && data.divisionId is string && isValidId(data.divisionId)
+        && isStringListBounded(data.ancestorIds, 10)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.description is string && data.description.size() <= 4000
+        && isStringListBounded(data.assigneeIds, 25)
+        && isOptionalString(data, 'deadline', 32)
+        && data.priority in ['low', 'medium', 'high', 'critical']
+        && data.status in ['todo', 'in_progress', 'under_review', 'completed', 'on_hold']
+        && isOptionalString(data, 'deliverables', 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMilestone(data) {
+      return data.keys().hasAll(['projectId', 'divisionId', 'title', 'isCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'divisionId', 'title', 'dueDate', 'isCompleted', 'createdAt', 'updatedAt'])
+        && data.projectId is string && isValidId(data.projectId)
+        && data.divisionId is string && isValidId(data.divisionId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptionalString(data, 'dueDate', 32)
+        && data.isCompleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskUpdate(data) {
+      return data.keys().hasAll(['taskId', 'projectId', 'authorId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['taskId', 'projectId', 'authorId', 'summary', 'createdAt'])
+        && data.taskId is string && isValidId(data.taskId)
+        && data.projectId is string && isValidId(data.projectId)
+        && data.authorId is string && isValidId(data.authorId)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['targetType', 'targetId', 'projectId', 'divisionId', 'authorId', 'body', 'createdAt'])
+        && data.keys().hasOnly(['targetType', 'targetId', 'projectId', 'divisionId', 'authorId', 'body', 'createdAt'])
+        && data.targetType in ['project', 'task']
+        && data.targetId is string && isValidId(data.targetId)
+        && data.projectId is string && isValidId(data.projectId)
+        && data.divisionId is string && isValidId(data.divisionId)
+        && data.authorId is string && isValidId(data.authorId)
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAttachment(data) {
+      return data.keys().hasAll(['projectId', 'divisionId', 'fileName', 'contentType', 'sizeBytes', 'storagePath', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['projectId', 'taskId', 'divisionId', 'fileName', 'contentType', 'sizeBytes', 'storagePath', 'uploadedBy', 'createdAt'])
+        && data.projectId is string && isValidId(data.projectId)
+        && isOptionalString(data, 'taskId', 128)
+        && data.divisionId is string && isValidId(data.divisionId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.contentType is string && data.contentType.size() >= 1 && data.contentType.size() <= 120
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 104857600
+        && data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 512
+        && data.uploadedBy is string && isValidId(data.uploadedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['category', 'action', 'actorUid', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['category', 'action', 'actorUid', 'actorEmail', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.category in ['auth', 'role', 'account', 'invitation', 'division', 'project', 'task', 'content', 'settings']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && data.actorUid is string && isValidId(data.actorUid)
+        && isOptionalString(data, 'actorEmail', 254)
+        && isOptionalString(data, 'targetType', 64)
+        && isOptionalString(data, 'targetId', 128)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWebsiteContent(data) {
+      return data.keys().hasAll(['sectionKey', 'title', 'body', 'isPublished', 'updatedAt'])
+        && data.keys().hasOnly(['sectionKey', 'title', 'body', 'isPublished', 'publishedBy', 'updatedAt'])
+        && data.sectionKey in ['home_hero', 'about', 'mission', 'vision', 'contact', 'privacy_policy', 'terms_conditions']
+        && data.title is string && data.title.size() <= 200
+        && data.body is string && data.body.size() <= 8000
+        && data.isPublished is bool
+        && isOptionalString(data, 'publishedBy', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContentDraft(data) {
+      return data.keys().hasAll(['sectionKey', 'title', 'body', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['sectionKey', 'title', 'body', 'updatedBy', 'updatedAt'])
+        && data.sectionKey in ['home_hero', 'about', 'mission', 'vision', 'contact', 'privacy_policy', 'terms_conditions']
+        && data.title is string && data.title.size() <= 200
+        && data.body is string && data.body.size() <= 8000
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProject(data) {
+      return data.keys().hasAll(['projectId', 'divisionId', 'title', 'summary', 'isPublished', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'divisionId', 'title', 'summary', 'isPublished', 'publishedBy', 'updatedAt'])
+        && data.projectId is string && isValidId(data.projectId)
+        && data.divisionId is string && isValidId(data.divisionId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.summary is string && data.summary.size() <= 1000
+        && data.isPublished is bool
+        && isOptionalString(data, 'publishedBy', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactSubmission(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'organisation', 'subject', 'message', 'divisionId', 'status', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidEmail(data.email)
+        && isOptionalString(data, 'organisation', 140)
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 3000
+        && isOptionalString(data, 'divisionId', 128)
+        && data.status in ['new', 'reviewed', 'resolved']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientId', 'type', 'title', 'message', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['recipientId', 'type', 'title', 'message', 'linkPath', 'isRead', 'createdAt'])
+        && data.recipientId is string && isValidId(data.recipientId)
+        && data.type in ['task_assigned', 'status_changed', 'comment_added', 'deadline_approaching', 'membership_changed']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.message is string && data.message.size() <= 500
+        && isOptionalString(data, 'linkPath', 256)
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrganisationSettings(data) {
+      return data.keys().hasAll(['brandName', 'maxUploadSizeBytes', 'allowedMimeTypes', 'storageConfigured', 'emailSendingConfigured', 'updatedAt'])
+        && data.keys().hasOnly(['brandName', 'contactEmail', 'maxUploadSizeBytes', 'allowedMimeTypes', 'storageConfigured', 'emailSendingConfigured', 'updatedBy', 'updatedAt'])
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 40
+        && isOptionalString(data, 'contactEmail', 254)
+        && data.maxUploadSizeBytes is int && data.maxUploadSizeBytes >= 1048576 && data.maxUploadSizeBytes <= 104857600
+        && isStringListBounded(data.allowedMimeTypes, 30)
+        && data.storageConfigured is bool
+        && data.emailSendingConfigured is bool
+        && isOptionalString(data, 'updatedBy', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId} — PII isolated to owner & Super Admin
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isBootstrapSuperAdminEmail()
+            && userId == request.auth.uid
+            && incoming().email == request.auth.token.email
+            && incoming().systemRole == 'super_admin'
+            && incoming().isActive == true
+          )
+          ||
+          (
+            isEmailVerified()
+            && userId == request.auth.uid
+            && incoming().email == request.auth.token.email
+            && incoming().systemRole == 'member'
+            && incoming().isActive == true
+            && ('inviteId' in incoming())
+            && incoming().inviteId is string
+            && isValidId(incoming().inviteId)
+            && exists(/databases/$(database)/documents/invitations/$(incoming().inviteId))
+            && get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.email == request.auth.token.email
+            && get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.status == 'pending'
+            && get(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.expiresAt > request.time
+            && getAfter(/databases/$(database)/documents/invitations/$(incoming().inviteId)).data.status == 'accepted'
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && (
+              (
+                userId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'gender', 'bloodGroup', 'updatedAt'])
+              )
+              ||
+              (
+                userId != request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'jobTitle', 'gender', 'bloodGroup', 'systemRole', 'isActive', 'sessionRevokedAt', 'updatedAt'])
+              )
+            )
+          )
+          ||
+          (
+            isActiveUser()
+            && isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'gender', 'bloodGroup', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /roleDefinitions/{roleKey}
+    // ------------------------------------------------------------------
+    match /roleDefinitions/{roleKey} {
+      allow get: if isValidId(roleKey) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(roleKey)
+        && isValidRoleDefinition(incoming())
+        && incoming().key == roleKey
+        && (isSuperAdmin() || isBootstrapSuperAdminEmail());
+      allow update: if isValidId(roleKey)
+        && isValidRoleDefinition(incoming())
+        && incoming().key == existing().key
+        && isSuperAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'scope', 'summary', 'rank']);
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /memberships/{membershipId}
+    // ------------------------------------------------------------------
+    match /memberships/{membershipId} {
+      allow get: if isValidId(membershipId) && (
+        isSuperAdmin()
+        || (isActiveUser() && existing().userId == request.auth.uid)
+        || (isActiveUser() && isDivisionAdminDirect(existing().divisionId))
+        || (isActiveUser() && isProjectManagerDirect(existing().divisionId))
+        || (isActiveUser() && isDivisionMember(existing().divisionId))
+      );
+      allow list: if isSuperAdmin()
+        || (isActiveUser() && existing().userId == request.auth.uid)
+        || (isActiveUser() && isDivisionAdminDirect(existing().divisionId))
+        || (isActiveUser() && isProjectManagerDirect(existing().divisionId))
+        || (isActiveUser() && isDivisionMember(existing().divisionId));
+
+      allow create: if isSignedIn()
+        && isValidId(membershipId)
+        && isValidMembership(incoming())
+        && membershipId == incoming().userId + '_' + incoming().divisionId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/divisions/$(incoming().divisionId))
+        && (
+          (isSuperAdmin() && incoming().assignedBy == request.auth.uid)
+          || (
+            isDivisionAdminDirect(incoming().divisionId)
+            && incoming().role in ['employee', 'project_manager']
+            && incoming().assignedBy == request.auth.uid
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(membershipId)
+        && isValidMembership(incoming())
+        && incoming().userId == existing().userId
+        && incoming().divisionId == existing().divisionId
+        && (
+          ('createdAt' in existing() && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt)
+          || (isSuperAdmin() && (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && incoming().createdAt == request.time)
+        )
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && (!('assignedBy' in existing()) || !isValidId(existing().assignedBy) || incoming().assignedBy == existing().assignedBy)
+          )
+          || (
+            isDivisionAdminDirect(existing().divisionId)
+            && existing().role in ['employee', 'project_manager']
+            && incoming().role in ['employee', 'project_manager']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'isActive', 'displayName', 'email', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(membershipId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /invitations/{invitationId}
+    // ------------------------------------------------------------------
+    match /invitations/{invitationId} {
+      allow get: if isValidId(invitationId) && (
+        isSuperAdmin()
+        || (isActiveUser() && existing().invitedBy == request.auth.uid)
+        || (isEmailVerified() && existing().email == request.auth.token.email)
+      );
+      allow list: if isSuperAdmin()
+        || (isEmailVerified() && existing().email == request.auth.token.email);
+
+      allow create: if isSignedIn()
+        && isValidId(invitationId)
+        && isValidInvitation(incoming())
+        && isSuperAdmin()
+        && incoming().invitedBy == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().expiresAt > request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(invitationId)
+        && isValidInvitation(incoming())
+        && incoming().email == existing().email
+        && incoming().systemRole == existing().systemRole
+        && incoming().divisionRole == existing().divisionRole
+        && incoming().divisionIds == existing().divisionIds
+        && incoming().tokenHash == existing().tokenHash
+        && incoming().invitedBy == existing().invitedBy
+        && incoming().expiresAt == existing().expiresAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && existing().status == 'pending'
+            && incoming().status == 'revoked'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          (
+            isEmailVerified()
+            && existing().email == request.auth.token.email
+            && existing().status == 'pending'
+            && existing().expiresAt > request.time
+            && incoming().status == 'accepted'
+            && incoming().acceptedBy == request.auth.uid
+            && incoming().acceptedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedBy', 'acceptedAt', 'updatedAt'])
+            && existsAfter(userDocPath(request.auth.uid))
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /divisions/{divisionId}
+    // ------------------------------------------------------------------
+    match /divisions/{divisionId} {
+      allow get: if isValidId(divisionId) && (
+        (existing().isPublished == true && existing().isActive == true && existing().archivedAt == null)
+        || isActiveUser()
+      );
+      allow list: if (existing().isPublished == true && existing().isActive == true && existing().archivedAt == null)
+        || isActiveUser();
+
+      allow create: if isValidId(divisionId)
+        && isValidDivision(incoming())
+        && isSuperAdmin()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(divisionId)
+        && isValidDivision(incoming())
+        && isSuperAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'slugPath', 'shortDescription', 'description',
+          'focusAreas', 'parentDivisionId', 'ancestorIds', 'logoUrl',
+          'bannerUrl', 'accentColour', 'isActive', 'isPublished', 'archivedAt', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /slugs/{slugKey}
+    // ------------------------------------------------------------------
+    match /slugs/{slugKey} {
+      allow get: if isValidId(slugKey) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(slugKey)
+        && isValidSlugReservation(incoming())
+        && isSuperAdmin()
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(slugKey)
+        && isValidSlugReservation(incoming())
+        && isSuperAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['divisionId', 'parentDivisionId', 'slug', 'slugPath']);
+      allow delete: if isValidId(slugKey) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /projects/{projectId}
+    // ------------------------------------------------------------------
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (
+        isSuperAdmin()
+        || (isActiveUser() && existing().visibility == 'org')
+        || (isActiveUser() && existing().visibility == 'division' && isDivisionMember(existing().divisionId))
+        || (isActiveUser() && isDivisionMember(existing().divisionId) && request.auth.uid in existing().teamIds)
+        || (isProjectManagerDirect(existing().divisionId) && existing().managerId == request.auth.uid)
+        || (isActiveUser() && isDivisionMember(existing().divisionId) && existing().managerId == request.auth.uid)
+        || (isActiveUser() && isDivisionAdminDirect(existing().divisionId))
+      );
+      allow list: if isSuperAdmin()
+        || (isActiveUser() && existing().visibility == 'org')
+        || (isActiveUser() && existing().visibility == 'division' && isDivisionMember(existing().divisionId))
+        || (isActiveUser() && isDivisionMember(existing().divisionId) && request.auth.uid in existing().teamIds)
+        || (isProjectManagerDirect(existing().divisionId) && existing().managerId == request.auth.uid)
+        || (isActiveUser() && isDivisionMember(existing().divisionId) && existing().managerId == request.auth.uid)
+        || (isActiveUser() && isDivisionAdminDirect(existing().divisionId));
+
+      allow create: if isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/divisions/$(incoming().divisionId))
+        && canManageProjectsForUser(incoming().managerId, incoming().divisionId)
+        && (isSuperAdmin() || isDivisionAdminDirect(incoming().divisionId));
+
+      allow update: if isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().divisionId == existing().divisionId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || isDivisionAdminDirect(existing().divisionId)
+          || (
+            isProjectManagerDirect(existing().divisionId)
+            && existing().managerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'updatedAt'])
+          )
+          || (
+            isActiveUser()
+            && isDivisionMember(existing().divisionId)
+            && existing().managerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /tasks/{taskId}
+    // ------------------------------------------------------------------
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (
+        isSuperAdmin()
+        || (isActiveUser() && isDivisionMember(existing().divisionId) && request.auth.uid in existing().assigneeIds)
+        || (isActiveUser() && isDivisionAdminDirect(existing().divisionId))
+        || (isActiveUser() && isProjectManagerDirect(existing().divisionId))
+        || isProjectManagerOf(existing().projectId, existing().divisionId)
+      );
+      allow list: if isSuperAdmin()
+        || (isActiveUser() && isDivisionMember(existing().divisionId) && request.auth.uid in existing().assigneeIds)
+        || (isActiveUser() && isDivisionAdminDirect(existing().divisionId))
+        || (isActiveUser() && isProjectManagerDirect(existing().divisionId))
+        || isProjectManagerOf(existing().projectId, existing().divisionId);
+
+      allow create: if isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+        && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.divisionId == incoming().divisionId
+        && incoming().assigneeIds.size() == 1
+        && isDivisionMemberForUser(incoming().assigneeIds[0], incoming().divisionId)
+        && (
+          incoming().assigneeIds[0] == get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.managerId
+          || incoming().assigneeIds[0] in get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.teamIds
+        )
+        && (
+          isSuperAdmin()
+          || isDivisionAdminDirect(incoming().divisionId)
+          || isProjectManagerOf(incoming().projectId, incoming().divisionId)
+        );
+
+      allow update: if isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().projectId == existing().projectId
+        && incoming().divisionId == existing().divisionId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || isDivisionAdminDirect(existing().divisionId)
+          || isProjectManagerOf(existing().projectId, existing().divisionId)
+          || (
+            isActiveUser()
+            && isDivisionMember(existing().divisionId)
+            && request.auth.uid in existing().assigneeIds
+            && existing().status != 'completed'
+            && incoming().status in ['todo', 'in_progress', 'under_review', 'completed', 'on_hold']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliverables', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /milestones, /taskUpdates, /comments, /attachments
+    // ------------------------------------------------------------------
+    match /milestones/{milestoneId} {
+      allow get: if isValidId(milestoneId) && (isSuperAdmin() || isDivisionMember(existing().divisionId));
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(milestoneId)
+        && isValidMilestone(incoming())
+        && isSuperAdmin()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(milestoneId)
+        && isValidMilestone(incoming())
+        && isSuperAdmin()
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dueDate', 'isCompleted', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /taskUpdates/{updateId} {
+      allow get: if isValidId(updateId) && (isSuperAdmin() || (isActiveUser() && existing().authorId == request.auth.uid));
+      allow list: if isSuperAdmin() || (isActiveUser() && existing().authorId == request.auth.uid);
+      allow create: if isValidId(updateId)
+        && isValidTaskUpdate(incoming())
+        && isActiveUser()
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId) && (isSuperAdmin() || (isActiveUser() && existing().authorId == request.auth.uid));
+      allow list: if isSuperAdmin() || (isActiveUser() && existing().authorId == request.auth.uid);
+      allow create: if isValidId(commentId)
+        && isValidComment(incoming())
+        && isActiveUser()
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /attachments/{attachmentId} {
+      allow get: if isValidId(attachmentId) && (isSuperAdmin() || (isActiveUser() && existing().uploadedBy == request.auth.uid));
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(attachmentId)
+        && isValidAttachment(incoming())
+        && isActiveUser()
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /notifications/{notificationId}
+    // ------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isActiveUser() && existing().recipientId == request.auth.uid;
+      allow list: if isActiveUser() && existing().recipientId == request.auth.uid;
+      allow create: if isValidId(notificationId) && isValidNotification(incoming()) && isSuperAdmin() && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isValidNotification(incoming())
+        && isActiveUser()
+        && existing().recipientId == request.auth.uid
+        && incoming().recipientId == existing().recipientId
+        && incoming().type == existing().type
+        && incoming().title == existing().title
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /contactSubmissions/{submissionId}
+    // ------------------------------------------------------------------
+    match /contactSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(submissionId)
+        && isValidContactSubmission(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(submissionId)
+        && isValidContactSubmission(incoming())
+        && isSuperAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /auditLogs/{logId} — Immutable append-only
+    // ------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(logId)
+        && isValidAuditLog(incoming())
+        && isSignedIn()
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          isActiveUser()
+          || isBootstrapSuperAdminEmail()
+          || (existsAfter(userDocPath(request.auth.uid)) && getAfter(userDocPath(request.auth.uid)).data.isActive == true)
+        );
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /websiteContent/{sectionKey} — Published public content only
+    // ------------------------------------------------------------------
+    match /websiteContent/{sectionKey} {
+      allow get: if isValidId(sectionKey) && (existing().isPublished == true || isSuperAdmin());
+      allow list: if existing().isPublished == true || isSuperAdmin();
+      allow create: if isValidId(sectionKey)
+        && isValidWebsiteContent(incoming())
+        && incoming().sectionKey == sectionKey
+        && isSuperAdmin()
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sectionKey)
+        && isValidWebsiteContent(incoming())
+        && incoming().sectionKey == existing().sectionKey
+        && isSuperAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'isPublished', 'publishedBy', 'updatedAt']);
+      allow delete: if isValidId(sectionKey) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /contentDrafts/{sectionKey} — Super Admin ONLY (never public)
+    // ------------------------------------------------------------------
+    match /contentDrafts/{sectionKey} {
+      allow get: if isValidId(sectionKey) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update: if isValidId(sectionKey)
+        && isValidContentDraft(incoming())
+        && incoming().sectionKey == sectionKey
+        && isSuperAdmin()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(sectionKey) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /publicProjects/{projectId}
+    // ------------------------------------------------------------------
+    match /publicProjects/{projectId} {
+      allow get: if isValidId(projectId) && (
+        existing().isPublished == true
+        || isSuperAdmin()
+        || isDivisionAdminDirect(existing().divisionId)
+      );
+      allow list: if existing().isPublished == true
+        || isSuperAdmin()
+        || isDivisionAdminDirect(existing().divisionId);
+      // Source projects are committed before their public summary is written,
+      // so verify the existing project document directly. Division admins can
+      // only publish a summary owned by their own division; Super Admins can
+      // publish summaries across every division.
+      allow create: if isValidId(projectId)
+        && isValidPublicProject(incoming())
+        && incoming().projectId == projectId
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.divisionId == incoming().divisionId
+        && (isSuperAdmin() || isDivisionAdminDirect(incoming().divisionId))
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId)
+        && isValidPublicProject(incoming())
+        && incoming().projectId == projectId
+        && incoming().divisionId == existing().divisionId
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.divisionId == existing().divisionId
+        && (isSuperAdmin() || isDivisionAdminDirect(existing().divisionId))
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(projectId) && (
+        isSuperAdmin() || isDivisionAdminDirect(existing().divisionId)
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // /organisationSettings/{settingsId}
+    // ------------------------------------------------------------------
+    match /organisationSettings/{settingsId} {
+      allow get: if isValidId(settingsId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update: if isValidId(settingsId)
+        && isValidOrganisationSettings(incoming())
+        && (isSuperAdmin() || isBootstrapSuperAdminEmail())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

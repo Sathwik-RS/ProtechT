@@ -1,0 +1,6 @@
+{
+  "name": "ProTechT",
+  "description": "Corporate website and organisation management platform for ProTechT.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

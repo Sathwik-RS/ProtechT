@@ -1,0 +1,398 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Active or deactivated ProTechT staff account record. Contains PII (email); restricted to owner and Super Admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "jobTitle": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "format": "uri", "maxLength": 2048 },
+        "gender": { "type": "string", "enum": ["female", "male", "non_binary", "other", "prefer_not_to_say"] },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "systemRole": { "type": "string", "enum": ["super_admin", "member"] },
+        "isActive": { "type": "boolean" },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "sessionRevokedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "systemRole", "isActive", "createdAt", "updatedAt"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "System role metadata describing permissions for ProTechT roles.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "enum": ["super_admin", "division_admin", "project_manager", "employee"] },
+        "label": { "type": "string", "maxLength": 60 },
+        "scope": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "rank": { "type": "integer" }
+      },
+      "required": ["key", "label", "scope", "summary", "rank"]
+    },
+    "Membership": {
+      "title": "Membership",
+      "description": "Per-division role assignment enabling downward inheritance across sub-divisions. Document ID: {userId}_{divisionId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "divisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ancestorIds": { "type": "array", "description": "Bounded list (max 10) of ancestor division IDs." },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["division_admin", "project_manager", "employee"] },
+        "isActive": { "type": "boolean" },
+        "assignedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "divisionId", "ancestorIds", "role", "isActive", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Administrator-issued invitation allowing a verified email account to onboard without self-signup.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "systemRole": { "type": "string", "enum": ["member"] },
+        "divisionRole": { "type": "string", "enum": ["none", "division_admin", "employee"] },
+        "divisionIds": { "type": "array", "description": "Bounded list (max 10) of assigned division IDs." },
+        "tokenHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "invitedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "acceptedBy": { "type": "string", "maxLength": 128 },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "systemRole", "divisionRole", "divisionIds", "tokenHash", "status", "invitedBy", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "Division": {
+      "title": "Division",
+      "description": "Organisation division or nested sub-division of arbitrary depth.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "slugPath": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "shortDescription": { "type": "string", "maxLength": 280 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "focusAreas": { "type": "array", "description": "Bounded list (max 12) of focus area labels." },
+        "parentDivisionId": { "type": "string", "maxLength": 128 },
+        "ancestorIds": { "type": "array", "description": "Bounded list (max 10) of ancestor division IDs." },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "bannerUrl": { "type": "string", "maxLength": 500 },
+        "accentColour": { "type": "string", "maxLength": 16, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "isActive": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "archivedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "slugPath", "shortDescription", "description", "focusAreas", "ancestorIds", "isActive", "isPublished", "createdAt", "updatedAt"]
+    },
+    "SlugReservation": {
+      "title": "SlugReservation",
+      "description": "Transactional lock reserving a sibling-unique division slug.",
+      "type": "object",
+      "properties": {
+        "divisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentDivisionId": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "slugPath": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["divisionId", "slug", "slugPath", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Division-owned project with explicit visibility scope and inherited ancestorIds. Any active division member may be assigned as its project/team manager.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "divisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ancestorIds": { "type": "array" },
+        "managerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamIds": { "type": "array" },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "visibility": { "type": "string", "enum": ["org", "division", "restricted"] },
+        "progress": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "divisionId", "ancestorIds", "managerId", "teamIds", "priority", "visibility", "progress", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Work item inside a project with status workflow gates.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "divisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ancestorIds": { "type": "array" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "assigneeIds": { "type": "array" },
+        "deadline": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "under_review", "completed", "on_hold"] },
+        "deliverables": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "divisionId", "ancestorIds", "title", "description", "assigneeIds", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "Milestone": {
+      "title": "Milestone",
+      "description": "Project milestone record.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "divisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "isCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "divisionId", "title", "isCompleted", "createdAt", "updatedAt"]
+    },
+    "TaskUpdate": {
+      "title": "TaskUpdate",
+      "description": "Chronological progress update entry on a task.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "projectId", "authorId", "summary", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Structured discussion comment on a project or task.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["project", "task"] },
+        "targetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "divisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetType", "targetId", "projectId", "divisionId", "authorId", "body", "createdAt"]
+    },
+    "Attachment": {
+      "title": "Attachment",
+      "description": "Metadata for private files stored in Cloud Storage for Firebase.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "divisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "contentType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "storagePath": { "type": "string", "maxLength": 512 },
+        "uploadedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "divisionId", "fileName", "contentType", "sizeBytes", "storagePath", "uploadedBy", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification scoped strictly to a single recipient.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["task_assigned", "status_changed", "comment_added", "deadline_approaching", "membership_changed"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 500 },
+        "linkPath": { "type": "string", "maxLength": 256 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "type", "title", "message", "isRead", "createdAt"]
+    },
+    "ContactSubmission": {
+      "title": "ContactSubmission",
+      "description": "Public contact enquiry stored for Super Admin review.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "organisation": { "type": "string", "maxLength": 140 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 3000 },
+        "divisionId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["new", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "subject", "message", "status", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only audit trail entry.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["auth", "role", "account", "invitation", "division", "project", "task", "content", "settings"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "targetType": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "action", "actorUid", "summary", "createdAt"]
+    },
+    "WebsiteContent": {
+      "title": "WebsiteContent",
+      "description": "Published public website content documents isolated from unpublished drafts.",
+      "type": "object",
+      "properties": {
+        "sectionKey": { "type": "string", "enum": ["home_hero", "about", "mission", "vision", "contact", "privacy_policy", "terms_conditions"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 8000 },
+        "isPublished": { "type": "boolean" },
+        "publishedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionKey", "title", "body", "isPublished", "updatedAt"]
+    },
+    "ContentDraft": {
+      "title": "ContentDraft",
+      "description": "Super Admin only draft documents isolated from public websiteContent.",
+      "type": "object",
+      "properties": {
+        "sectionKey": { "type": "string", "enum": ["home_hero", "about", "mission", "vision", "contact", "privacy_policy", "terms_conditions"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 8000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionKey", "title", "body", "updatedBy", "updatedAt"]
+    },
+    "PublicProject": {
+      "title": "PublicProject",
+      "description": "Approved public summary snapshot of a project displayed on a division public page.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "divisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "isPublished": { "type": "boolean" },
+        "publishedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "divisionId", "title", "summary", "isPublished", "updatedAt"]
+    },
+    "OrganisationSettings": {
+      "title": "OrganisationSettings",
+      "description": "Global organisation branding and file upload policy defaults.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "maxLength": 40 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "maxUploadSizeBytes": { "type": "integer" },
+        "allowedMimeTypes": { "type": "array" },
+        "storageConfigured": { "type": "boolean" },
+        "emailSendingConfigured": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "maxUploadSizeBytes", "allowedMimeTypes", "storageConfigured", "emailSendingConfigured", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Organisation user profiles keyed by Firebase Auth UID."
+    },
+    "/roleDefinitions/{roleKey}": {
+      "schema": { "$ref": "#/entities/RoleDefinition" },
+      "description": "System role definitions seeded only by the bootstrap process."
+    },
+    "/memberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/Membership" },
+      "description": "Per-division role assignments ({userId}_{divisionId})."
+    },
+    "/invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/Invitation" },
+      "description": "Admin-issued invitations required for non-bootstrap onboarding."
+    },
+    "/divisions/{divisionId}": {
+      "schema": { "$ref": "#/entities/Division" },
+      "description": "Hierarchical division records of arbitrary depth."
+    },
+    "/slugs/{slugKey}": {
+      "schema": { "$ref": "#/entities/SlugReservation" },
+      "description": "Transactional sibling-unique slug reservations."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Internal division projects with explicit visibility."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Tasks belonging to projects with status workflow gates."
+    },
+    "/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/Milestone" },
+      "description": "Milestones attached to projects."
+    },
+    "/taskUpdates/{updateId}": {
+      "schema": { "$ref": "#/entities/TaskUpdate" },
+      "description": "Progress updates posted on tasks."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Discussion comments on projects and tasks."
+    },
+    "/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/Attachment" },
+      "description": "Private file metadata linked to Storage objects."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Recipient-scoped in-app notifications."
+    },
+    "/contactSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/ContactSubmission" },
+      "description": "Public contact form enquiries."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only audit trail."
+    },
+    "/websiteContent/{sectionKey}": {
+      "schema": { "$ref": "#/entities/WebsiteContent" },
+      "description": "Publicly readable published website content only."
+    },
+    "/contentDrafts/{sectionKey}": {
+      "schema": { "$ref": "#/entities/ContentDraft" },
+      "description": "Super Admin only draft content isolated from public reads."
+    },
+    "/publicProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/PublicProject" },
+      "description": "Explicitly approved public project summaries."
+    },
+    "/organisationSettings/{settingsId}": {
+      "schema": { "$ref": "#/entities/OrganisationSettings" },
+      "description": "Organisation-wide configuration and upload policy."
+    }
+  }
+}

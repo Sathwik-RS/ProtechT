@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme {
+  --color-military-green: #26372D;
+  --color-military-green-hover: #31473A;
+  --color-charcoal: #111614;
+  --color-gunmetal: #202725;
+  --color-gunmetal-light: #2A3330;
+  --color-military-gold: #B49A57;
+  --color-military-gold-hover: #C4AC6E;
+  --color-off-white: #E7EAE5;
+  --color-muted-silver: #AAB2AD;
+  --color-border-dark: #2E3834;
+  --color-border-light: #CBD1C8;
+
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Rajdhani", "Inter", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  background-color: #111614;
+  color: #E7EAE5;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: #111614;
+  color: #E7EAE5;
+}
+
+h1, h2, h3, .font-display {
+  font-family: "Rajdhani", "Inter", system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid #B49A57;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: #B49A57;
+  color: #111614;
+  padding: 0.75rem 1.25rem;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+  top: 0.75rem;
+}
