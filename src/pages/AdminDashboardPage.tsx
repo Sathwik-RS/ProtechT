@@ -663,7 +663,11 @@ export function AdminDashboardPage() {
       });
       await batch.commit();
 
-      const url = buildInviteUrl(window.location.origin, inviteId, rawToken);
+      const url = buildInviteUrl(
+        `${window.location.origin}${window.location.pathname}`,
+        inviteId,
+        rawToken,
+      );
       setLastCreatedLink({ email: normalizedEmail, url });
       setCopied(false);
       setInviteName('');

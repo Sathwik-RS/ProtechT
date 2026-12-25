@@ -128,10 +128,10 @@ export function validateDivisionSlug(slug: string): { valid: boolean; reason?: s
   return { valid: true };
 }
 
-export function buildInviteUrl(origin: string, inviteId: string, rawToken: string): string {
-  const cleanOrigin = origin.replace(/\/+$/, '');
+export function buildInviteUrl(baseUrl: string, inviteId: string, rawToken: string): string {
+  const cleanBase = baseUrl.replace(/\/index\.html\/?$/, '').replace(/\/+$/, '');
   const params = new URLSearchParams({ id: inviteId, token: rawToken });
-  return `${cleanOrigin}/accept-invite?${params.toString()}`;
+  return `${cleanBase}/#/accept-invite?${params.toString()}`;
 }
 
 export function canAccessRoute(params: {

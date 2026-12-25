@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { MouseEvent, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Compass, FolderKanban, Layers, Target } from 'lucide-react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
@@ -165,9 +165,24 @@ export function HomePage() {
         : 'Dashboard'
       : 'Employee Login';
 
+  const scrollToSection = (event: MouseEvent<HTMLAnchorElement>, sectionId: string) => {
+    event.preventDefault();
+    const target = document.getElementById(sectionId);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth' });
+    if (sectionId === 'main-content') {
+      target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#111614] text-[#E7EAE5] flex flex-col">
-      <a href="#main-content" className="skip-link">
+      <a
+        href="#main-content"
+        onClick={(e) => scrollToSection(e, 'main-content')}
+        className="skip-link"
+      >
         Skip to main content
       </a>
 
@@ -184,24 +199,28 @@ export function HomePage() {
           >
             <a
               href="#about"
+              onClick={(e) => scrollToSection(e, 'about')}
               className="hover:text-[#E7EAE5] transition-colors whitespace-nowrap shrink-0"
             >
               About
             </a>
             <a
               href="#mission-vision"
+              onClick={(e) => scrollToSection(e, 'mission-vision')}
               className="hover:text-[#E7EAE5] transition-colors whitespace-nowrap shrink-0"
             >
               Mission &amp; Vision
             </a>
             <a
               href="#divisions"
+              onClick={(e) => scrollToSection(e, 'divisions')}
               className="hover:text-[#E7EAE5] transition-colors whitespace-nowrap shrink-0"
             >
               Divisions
             </a>
             <a
               href="#projects"
+              onClick={(e) => scrollToSection(e, 'projects')}
               className="hover:text-[#E7EAE5] transition-colors whitespace-nowrap shrink-0"
             >
               Projects
@@ -239,6 +258,7 @@ export function HomePage() {
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5">
                 <a
                   href="#divisions"
+                  onClick={(e) => scrollToSection(e, 'divisions')}
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#26372D] hover:bg-[#31473A] text-[#E7EAE5] text-sm font-medium border border-[#3B5244] transition-colors whitespace-nowrap"
                 >
                   Explore Divisions
@@ -246,6 +266,7 @@ export function HomePage() {
                 </a>
                 <a
                   href="#about"
+                  onClick={(e) => scrollToSection(e, 'about')}
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-transparent hover:bg-[#202725] text-[#E7EAE5] text-sm font-medium border border-[#2E3834] transition-colors whitespace-nowrap"
                 >
                   About ProTechT
@@ -546,16 +567,32 @@ export function HomePage() {
             <span>© 2026 ProTechT</span>
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#AAB2AD]">
-            <a href="#about" className="hover:text-[#E7EAE5] transition-colors">
+            <a
+              href="#about"
+              onClick={(e) => scrollToSection(e, 'about')}
+              className="hover:text-[#E7EAE5] transition-colors"
+            >
               About
             </a>
-            <a href="#mission-vision" className="hover:text-[#E7EAE5] transition-colors">
+            <a
+              href="#mission-vision"
+              onClick={(e) => scrollToSection(e, 'mission-vision')}
+              className="hover:text-[#E7EAE5] transition-colors"
+            >
               Mission &amp; Vision
             </a>
-            <a href="#divisions" className="hover:text-[#E7EAE5] transition-colors">
+            <a
+              href="#divisions"
+              onClick={(e) => scrollToSection(e, 'divisions')}
+              className="hover:text-[#E7EAE5] transition-colors"
+            >
               Divisions
             </a>
-            <a href="#projects" className="hover:text-[#E7EAE5] transition-colors">
+            <a
+              href="#projects"
+              onClick={(e) => scrollToSection(e, 'projects')}
+              className="hover:text-[#E7EAE5] transition-colors"
+            >
               Projects
             </a>
             <Link to="/login" className="hover:text-[#E7EAE5] transition-colors">
