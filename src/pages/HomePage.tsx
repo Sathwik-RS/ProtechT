@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Compass, FolderKanban, Layers, Target } from 'lucide-react';
+import { ArrowRight, FolderKanban, Layers } from 'lucide-react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../contexts/AuthContext';
@@ -12,7 +12,6 @@ import {
   PublicDivision,
   PublicProjectSummary,
   resolvePublishedText,
-  resolvePublishedTitle,
 } from '../lib/showcase';
 
 export function HomePage() {
@@ -21,6 +20,7 @@ export function HomePage() {
   const [divisions, setDivisions] = useState<PublicDivision[]>([]);
   const [publicProjects, setPublicProjects] = useState<PublicProjectSummary[]>([]);
   const [loadingShowcase, setLoadingShowcase] = useState(true);
+  const [hologramTilt, setHologramTilt] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
     document.title = 'ProTechT';
@@ -129,7 +129,7 @@ export function HomePage() {
   // when its owning division has not been published to the division showcase.
   const visibleProjects = publicProjects;
 
-  const heroHeadline = resolvePublishedTitle(contentMap, 'home_hero', '[Headline]');
+  const heroHeadline = 'Innovate to Protect';
   const heroIntro = resolvePublishedText(
     contentMap,
     'home_hero',
@@ -140,16 +140,12 @@ export function HomePage() {
     'about',
     'ProTechT is currently developing its organisational identity, technical capabilities, and multi-sector structure. As divisions are established, each operates with dedicated focus under the shared standards of the parent organisation.',
   );
-  const missionBody = resolvePublishedText(
-    contentMap,
-    'mission',
-    '[Statement will be added later]',
-  );
-  const visionBody = resolvePublishedText(
-    contentMap,
-    'vision',
-    '[Statement will be added later]',
-  );
+  const purposeStatements = [
+    { name: 'Our Purpose', Sanskrit: 'DHARMA (धर्म)', values: 'Responsibility · Foundation · Duty', text: "To serve as the unified parent organisation for specialised technology divisions and sub-divisions—coordinating leadership, shared governance and long-horizon engineering initiatives while advancing indigenous technological capabilities for India's progress." },
+    { name: 'Ultimate Goal', Sanskrit: 'VIDYA (विद्या)', values: 'Knowledge · Discovery · Advancement', text: 'To establish India as a significant contributor to global technological advancement by fostering knowledge, developing indigenous technologies and creating world-class products that strengthen national self-reliance and address challenges of global importance.' },
+    { name: 'Our Mission', Sanskrit: 'YAJNA (यज्ञ)', values: 'Collective Endeavour · Contribution · Action', text: "To transform ideas into impactful technological products through research, engineering and innovation; support India's endeavours across critical sectors; reduce technological dependencies through indigenous development; and deliver solutions that create lasting value for society." },
+    { name: 'Our Vision', Sanskrit: 'RTA (ऋत)', values: 'Harmony · Order · Enduring Progress', text: 'To build an enduring Indian technology institution that contributes to a self-reliant, technologically advanced India and earns global recognition through products, innovations and capabilities that positively shape the future of humanity.' },
+  ];
 
   const primaryActionTo =
     authStatus === 'active' && profile
@@ -253,52 +249,46 @@ export function HomePage() {
               </div>
             </div>
 
-            {/* Abstract geometric technology visual */}
+            {/* Interactive holographic field robot */}
             <div className="lg:col-span-5 flex items-center justify-center">
               <div
-                className="w-full h-full min-h-[260px] bg-[#202725] border border-[#2E3834] relative overflow-hidden flex items-center justify-center p-8"
-                aria-hidden="true"
+                className="holo-stage group relative flex min-h-[320px] w-full items-center justify-center overflow-hidden rounded-sm border border-cyan-300/20 p-5 sm:min-h-[390px]"
+                role="img"
+                aria-label="Interactive holographic illustration of a robotic bomb disposal vehicle"
+                onPointerMove={(event) => {
+                  const bounds = event.currentTarget.getBoundingClientRect();
+                  setHologramTilt({
+                    x: ((event.clientY - bounds.top) / bounds.height - 0.5) * -12,
+                    y: ((event.clientX - bounds.left) / bounds.width - 0.5) * 16,
+                  });
+                }}
+                onPointerLeave={() => setHologramTilt({ x: 0, y: 0 })}
               >
                 <svg
-                  viewBox="0 0 360 280"
-                  className="w-full h-full max-w-[340px]"
+                  viewBox="0 0 440 360"
+                  className="holo-robot relative z-10 w-full max-w-[440px]"
                   fill="none"
+                  style={{ transform: `perspective(900px) rotateX(${hologramTilt.x}deg) rotateY(${hologramTilt.y}deg)` }}
+                  aria-hidden="true"
                 >
                   <defs>
-                    <pattern id="pt-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                      <path d="M 24 0 L 0 0 0 24" stroke="#2E3834" strokeWidth="0.75" />
-                    </pattern>
+                    <linearGradient id="holo-body" x1="100" y1="120" x2="330" y2="280" gradientUnits="userSpaceOnUse"><stop stopColor="#A8FFFF" stopOpacity=".85"/><stop offset=".5" stopColor="#41DDEB" stopOpacity=".38"/><stop offset="1" stopColor="#3C8FFF" stopOpacity=".72"/></linearGradient>
+                    <filter id="holo-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
                   </defs>
-                  <rect width="360" height="280" fill="url(#pt-grid)" />
-                  <rect x="56" y="38" width="248" height="204" stroke="#3B5244" strokeWidth="1" />
-                  <rect
-                    x="92"
-                    y="70"
-                    width="176"
-                    height="140"
-                    fill="#26372D"
-                    fillOpacity="0.45"
-                    stroke="#B49A57"
-                    strokeWidth="1"
-                    strokeOpacity="0.7"
-                  />
-                  <line x1="180" y1="38" x2="180" y2="242" stroke="#2E3834" strokeWidth="1" />
-                  <line x1="56" y1="140" x2="304" y2="140" stroke="#2E3834" strokeWidth="1" />
-                  <rect
-                    x="136"
-                    y="106"
-                    width="88"
-                    height="68"
-                    stroke="#E7EAE5"
-                    strokeWidth="1"
-                    strokeOpacity="0.45"
-                  />
-                  <rect x="168" y="128" width="24" height="24" fill="#B49A57" fillOpacity="0.85" />
-                  <circle cx="92" cy="70" r="3" fill="#B49A57" />
-                  <circle cx="268" cy="70" r="3" fill="#B49A57" />
-                  <circle cx="92" cy="210" r="3" fill="#B49A57" />
-                  <circle cx="268" cy="210" r="3" fill="#B49A57" />
+                  <ellipse cx="220" cy="309" rx="146" ry="20" stroke="#48E8F5" strokeOpacity=".45" />
+                  <ellipse cx="220" cy="309" rx="104" ry="12" stroke="#48E8F5" strokeOpacity=".3" />
+                  <g className="holo-scan" stroke="#6EFAFF" strokeOpacity=".24"><path d="M80 285H360M110 298H330M132 317H308"/></g>
+                  <g className="holo-float" stroke="url(#holo-body)" strokeWidth="2" strokeLinejoin="round" filter="url(#holo-glow)">
+                    <path d="M173 175 139 133 114 108 90 95M139 133l-10-27M90 95l-13-10m13 10 1-17" /><circle cx="139" cy="133" r="5" fill="#81F9FF" fillOpacity=".5" />
+                    <path d="M218 162v-47l18-22m-18 22-17-18" /><rect x="229" y="84" width="27" height="15" rx="3" fill="#4ADDEB" fillOpacity=".32" /><circle cx="249" cy="91" r="3" fill="#C6FFFF" />
+                    <path d="m127 199 20-25h126l31 27-12 59H139z" fill="url(#holo-body)" fillOpacity=".22" /><path d="m147 174 16-17h96l14 17m-146 83h147l19 13-14 15H144l-15-14z" />
+                    <path d="m149 258-5 27m145-28 7 27" /><path d="M159 270h124a8 8 0 0 1 0 16H159a8 8 0 0 1 0-16Z" /><path d="M167 276v5m17-5v5m17-5v5m17-5v5m17-5v5m17-5v5m17-5v5" />
+                    <path d="m274 194 18 8-5 35-20 10zm-115-6h87v42h-87z" /><circle cx="278" cy="214" r="6" fill="#9CFFFF" fillOpacity=".8" /><path d="M174 200h42m-42 9h31m-31 9h22" strokeOpacity=".65" />
+                  </g>
+                  <g className="holo-data" fill="#83F7FF" fontFamily="monospace" fontSize="9" letterSpacing="1.5"><text x="28" y="48">FIELD ROBOT / EOD</text><text x="322" y="72">SENSOR ARRAY</text><text x="315" y="264">MOBILITY // ONLINE</text></g>
+                  <path className="holo-orbit" d="M57 218a166 102 0 0 1 327 0" stroke="#47E3EF" strokeOpacity=".35" strokeDasharray="3 8" />
                 </svg>
+                <span className="absolute bottom-4 left-5 z-10 font-mono text-[10px] uppercase tracking-[.22em] text-cyan-200/70">Hover to inspect</span>
               </div>
             </div>
           </div>
@@ -316,61 +306,16 @@ export function HomePage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-10 pt-8 border-t border-[#CBD1C8]">
-              <div className="space-y-3">
-                <div className="flex items-center gap-2.5 text-[#26372D]">
-                  <Compass className="w-5 h-5 shrink-0" aria-hidden="true" />
-                  <h3 className="font-display text-2xl font-bold tracking-tight text-[#202725]">
-                    Our Purpose
-                  </h3>
-                </div>
-                <p className="text-sm text-[#26372D] leading-relaxed">
-                  To serve as the unified parent organisation for specialised technology divisions
-                  and sub-divisions—coordinating leadership, shared governance, and long-horizon
-                  engineering initiatives as each sector matures.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center gap-2.5 text-[#26372D]">
-                  <Target className="w-5 h-5 shrink-0" aria-hidden="true" />
-                  <h3 className="font-display text-2xl font-bold tracking-tight text-[#202725]">
-                    Ultimate Goal
-                  </h3>
-                </div>
-                <p className="text-sm text-[#26372D] leading-relaxed">
-                  [Goal statement will be added later]
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Mission & Vision (Gunmetal Band) */}
-        <section id="mission-vision" className="bg-[#202725] border-b border-[#2E3834]">
-          <div className="max-w-6xl mx-auto px-6 py-20 grid grid-cols-1 md:grid-cols-2 gap-12">
-            <div className="space-y-3">
-              <p className="text-xs font-medium tracking-wide text-[#B49A57]">
-                Guiding Direction
-              </p>
-              <h2 className="font-display text-3xl font-bold tracking-tight text-[#E7EAE5]">
-                Our Mission
-              </h2>
-              <p className="text-base text-[#AAB2AD] leading-relaxed max-w-xl">
-                {missionBody}
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              <p className="text-xs font-medium tracking-wide text-[#B49A57]">
-                Long-Term Outlook
-              </p>
-              <h2 className="font-display text-3xl font-bold tracking-tight text-[#E7EAE5]">
-                Our Vision
-              </h2>
-              <p className="text-base text-[#AAB2AD] leading-relaxed max-w-xl">
-                {visionBody}
-              </p>
+            <div id="mission-vision" className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-8 border-t border-[#CBD1C8]">
+              {purposeStatements.map((statement, index) => (
+                <article key={statement.name} className="purpose-card group relative overflow-hidden border border-[#CBD1C8] bg-white/35 p-6 md:p-7">
+                  <span className="absolute right-5 top-3 font-display text-5xl font-bold text-[#26372D]/[.06]">0{index + 1}</span>
+                  <p className="text-xs font-semibold tracking-[.16em] text-[#526B5B]">{statement.Sanskrit}</p>
+                  <h3 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#202725]">{statement.name}</h3>
+                  <p className="mt-1 text-[11px] font-semibold uppercase tracking-[.12em] text-[#617966]">{statement.values}</p>
+                  <p className="mt-5 text-sm leading-relaxed text-[#26372D]">{statement.text}</p>
+                </article>
+              ))}
             </div>
           </div>
         </section>
