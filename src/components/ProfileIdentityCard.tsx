@@ -1,5 +1,6 @@
 import { BrandMark } from './BrandMark';
 import type { StaffProfile } from '../contexts/AuthContext';
+import { useState } from 'react';
 
 interface ProfileIdentityCardProps {
   profile: StaffProfile;
@@ -7,12 +8,151 @@ interface ProfileIdentityCardProps {
 }
 
 export function ProfileIdentityCard({ profile, roleLabel }: ProfileIdentityCardProps) {
+  const [downloadError, setDownloadError] = useState('');
   const initials = profile.displayName
     .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() || '')
     .join('') || 'PT';
+
+  async function downloadCard(format: 'png' | 'pdf') {
+    setDownloadError('');
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1000;
+      canvas.height = 570;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas is unavailable in this browser.');
+
+      const gradient = ctx.createLinearGradient(0, 0, 1000, 570);
+      gradient.addColorStop(0, '#27372E');
+      gradient.addColorStop(0.55, '#1B2420');
+      gradient.addColorStop(1, '#111614');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 1000, 570);
+      ctx.strokeStyle = '#B49A57';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, 998, 568);
+      const flagGradient = ctx.createLinearGradient(0, 0, 0, 570);
+      flagGradient.addColorStop(0, '#FF9933');
+      flagGradient.addColorStop(0.5, '#F7F5EF');
+      flagGradient.addColorStop(1, '#138808');
+      ctx.fillStyle = flagGradient;
+      ctx.fillRect(0, 0, 12, 570);
+
+      ctx.fillStyle = '#26372D';
+      ctx.fillRect(48, 42, 42, 42);
+      ctx.strokeStyle = '#B49A57';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(48, 42, 42, 42);
+      ctx.fillStyle = '#E7EAE5';
+      ctx.font = 'bold 30px Arial';
+      ctx.fillText('P', 60, 72);
+      ctx.fillStyle = '#E7EAE5';
+      ctx.font = 'bold 34px Arial';
+      ctx.fillText('ProTechT', 104, 74);
+
+      ctx.fillStyle = '#FF9933'; ctx.fillRect(858, 42, 84, 18);
+      ctx.fillStyle = '#F7F5EF'; ctx.fillRect(858, 60, 84, 18);
+      ctx.fillStyle = '#138808'; ctx.fillRect(858, 78, 84, 18);
+      ctx.strokeStyle = '#000080'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(900, 69, 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#D8C78D'; ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center'; ctx.fillText('I N D I A', 900, 115); ctx.textAlign = 'left';
+      ctx.strokeStyle = 'rgba(216,199,141,0.35)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(48, 132); ctx.lineTo(950, 132); ctx.stroke();
+
+      ctx.fillStyle = '#111614'; ctx.fillRect(48, 166, 152, 184);
+      ctx.strokeStyle = '#D8C78D'; ctx.strokeRect(48, 166, 152, 184);
+      if (profile.photoURL) {
+        try {
+          const photo = new Image();
+          photo.crossOrigin = 'anonymous';
+          photo.src = profile.photoURL;
+          await new Promise<void>((resolve, reject) => {
+            photo.onload = () => resolve();
+            photo.onerror = () => reject(new Error('Profile photo could not be loaded.'));
+          });
+          const scale = Math.max(152 / photo.naturalWidth, 184 / photo.naturalHeight);
+          const width = photo.naturalWidth * scale;
+          const height = photo.naturalHeight * scale;
+          ctx.save(); ctx.beginPath(); ctx.rect(49, 167, 150, 182); ctx.clip();
+          ctx.drawImage(photo, 49 + (150 - width) / 2, 167 + (182 - height) / 2, width, height);
+          ctx.restore();
+        } catch {
+          ctx.fillStyle = '#D8C78D'; ctx.font = 'bold 48px Arial';
+          ctx.textAlign = 'center'; ctx.fillText(initials, 124, 270); ctx.textAlign = 'left';
+        }
+      } else {
+        ctx.fillStyle = '#D8C78D'; ctx.font = 'bold 48px Arial';
+        ctx.textAlign = 'center'; ctx.fillText(initials, 124, 270); ctx.textAlign = 'left';
+      }
+
+      ctx.fillStyle = '#D8C78D'; ctx.font = 'bold 14px Arial';
+      ctx.fillText('PROTECHT PERSONNEL', 236, 190);
+      ctx.fillStyle = '#F0F0E8'; ctx.font = 'bold 32px Arial';
+      ctx.fillText(profile.displayName, 236, 238, 680);
+      ctx.fillStyle = '#C3CBC4'; ctx.font = '20px Arial';
+      ctx.fillText(profile.jobTitle || roleLabel, 236, 273, 680);
+      ctx.fillStyle = '#8F9B92'; ctx.font = '16px Arial';
+      ctx.fillText(profile.email, 236, 310, 680);
+
+      ctx.strokeStyle = 'rgba(216,199,141,0.35)';
+      ctx.beginPath(); ctx.moveTo(48, 380); ctx.lineTo(950, 380); ctx.stroke();
+      ctx.fillStyle = '#8F9B92'; ctx.font = 'bold 12px Arial';
+      ctx.fillText('PERSONNEL ID', 48, 412);
+      ctx.fillStyle = '#E9E4D0'; ctx.font = '18px monospace';
+      ctx.fillText(`PT-${profile.uid.slice(-8).toUpperCase()}`, 48, 442);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#D8C78D'; ctx.font = 'bold 14px Arial';
+      ctx.fillText(roleLabel.toUpperCase(), 950, 412);
+      ctx.fillStyle = '#7E8B81'; ctx.font = '12px Arial';
+      ctx.fillText('INTERNAL PERSONNEL ID', 950, 438); ctx.textAlign = 'left';
+      ctx.strokeStyle = 'rgba(216,199,141,0.2)';
+      ctx.beginPath(); ctx.moveTo(48, 472); ctx.lineTo(950, 472); ctx.stroke();
+      ctx.fillStyle = '#8F9B92'; ctx.font = 'bold 11px Arial';
+      ctx.fillText('BLOOD GROUP', 48, 497); ctx.fillText('GENDER', 500, 497);
+      ctx.fillStyle = '#E9E4D0'; ctx.font = '16px Arial';
+      ctx.fillText(profile.bloodGroup || 'Not set', 48, 526);
+      ctx.fillText(profile.gender?.replaceAll('_', ' ') || 'Not set', 500, 526);
+
+      const safeName = profile.displayName.trim().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'personnel';
+      let blob: Blob;
+      if (format === 'png') {
+        blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('PNG export failed.')), 'image/png'));
+      } else {
+        const jpeg = canvas.toDataURL('image/jpeg', 0.94).split(',')[1];
+        const binary = atob(jpeg);
+        const jpegHex = Array.from(binary, (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('') + '>';
+        const pageCommands = 'q\n600 0 0 342 0 0 cm\n/Im0 Do\nQ\n';
+        const pdf = [
+          '%PDF-1.4\n',
+          '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+          '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+          '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 342] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+          `4 0 obj\n<< /Type /XObject /Subtype /Image /Width 1000 /Height 570 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${jpegHex.length} >>\nstream\n${jpegHex}\nendstream\nendobj\n`,
+          `5 0 obj\n<< /Length ${pageCommands.length} >>\nstream\n${pageCommands}endstream\nendobj\n`,
+        ];
+        let offset = 0;
+        const offsets: number[] = [];
+        for (const part of pdf) {
+          offsets.push(offset);
+          offset += part.length;
+        }
+        const xrefOffset = offset;
+        const xref = `xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map((value) => `${String(value).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+        blob = new Blob([...pdf, xref], { type: 'application/pdf' });
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `protechT-${safeName}-id-card.${format}`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : 'Could not download the ID card.');
+    }
+  }
 
   return (
     <div className="space-y-3">
@@ -60,7 +200,11 @@ export function ProfileIdentityCard({ profile, roleLabel }: ProfileIdentityCardP
           </div>
         </div>
       </article>
-
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => void downloadCard('png')} className="px-3 py-2 text-xs font-medium text-[#E7EAE5] border border-[#3B5244] bg-[#26372D] hover:bg-[#31473A] transition-colors">Download PNG</button>
+        <button type="button" onClick={() => void downloadCard('pdf')} className="px-3 py-2 text-xs font-medium text-[#E7EAE5] border border-[#3B5244] hover:bg-[#202725] transition-colors">Download PDF</button>
+      </div>
+      {downloadError && <p role="status" className="text-xs text-red-300">{downloadError}</p>}
     </div>
   );
 }
