@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildInviteUrl,
   canAccessRoute,
   canDeactivateOrDemoteSuperAdmin,
   formatDivisionDisplayName,
@@ -173,5 +174,20 @@ test('isInvitationUsable checks verification, email match, status, and expiry', 
       emailVerified: true,
     }).usable,
     false,
+  );
+});
+
+test('buildInviteUrl generates hash-routed links for root and subpath deployments', () => {
+  assert.equal(
+    buildInviteUrl('https://sathwik-rs.github.io/ProtechT/', 'inv-1', 'tok-abc'),
+    'https://sathwik-rs.github.io/ProtechT/#/accept-invite?id=inv-1&token=tok-abc',
+  );
+  assert.equal(
+    buildInviteUrl('https://sathwik-rs.github.io/ProtechT/index.html', 'inv-1', 'tok-abc'),
+    'https://sathwik-rs.github.io/ProtechT/#/accept-invite?id=inv-1&token=tok-abc',
+  );
+  assert.equal(
+    buildInviteUrl('http://localhost:3000/', 'inv-2', 'tok-xyz'),
+    'http://localhost:3000/#/accept-invite?id=inv-2&token=tok-xyz',
   );
 });
