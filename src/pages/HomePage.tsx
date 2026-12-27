@@ -240,7 +240,7 @@ export function HomePage() {
           <div className="max-w-6xl mx-auto px-6 py-20 lg:py-28 grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch">
             <div className="lg:col-span-7 flex flex-col justify-center">
               <p className="text-sm font-medium tracking-wide text-[#B49A57] mb-5">
-                ProTechT
+                Professional Technology for Threat Detection and Deterrence
               </p>
               <h1
                 className="font-display font-bold text-[#E7EAE5] leading-[1.05] tracking-tight mb-6"
